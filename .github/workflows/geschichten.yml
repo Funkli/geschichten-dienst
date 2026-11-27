@@ -17,7 +17,7 @@ jobs:
         with:
           node-version: 22
       - run: which ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
-      - run: curl -fsSL "https://funkli.ch/cdn/shop/t/31/assets/nx-geschichten-dienst.js" -o index.js
+      - run: curl -fsSL "https://funkli.ch/cdn/shop/t/31/assets/nx-geschichten-dienst.js?v=${{ github.run_id }}" -o index.js
       - run: node index.js ${{ github.event.inputs.befehl || (github.event.schedule == '20 4 * * 1' && 'weekly') || 'run' }}
         env:
           SHOP: tp4jsz-g1
