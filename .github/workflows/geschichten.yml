@@ -1,0 +1,27 @@
+name: Gutenachtgeschichten
+on:
+  workflow_dispatch:
+    inputs:
+      befehl:
+        description: 'run, weekly oder health'
+        default: 'health'
+concurrency:
+  group: geschichten
+  cancel-in-progress: false
+jobs:
+  lauf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: which ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - run: curl -fsSL "https://funkli.ch/cdn/shop/t/31/assets/nx-geschichten-dienst.js" -o index.js
+      - run: node index.js ${{ github.event.inputs.befehl || (github.event.schedule == '20 4 * * 1' && 'weekly') || 'run' }}
+        env:
+          SHOP: tp4jsz-g1
+          SHOPIFY_CLIENT_ID: c49f76347838a46686e0163629bef2bc
+          SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          START_COUNT: ${{ vars.START_COUNT || '5' }}
