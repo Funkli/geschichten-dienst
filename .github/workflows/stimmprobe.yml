@@ -1,0 +1,55 @@
+name: Stimmprobe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SHOP: tp4jsz-g1
+      SHOPIFY_CLIENT_ID: c49f76347838a46686e0163629bef2bc
+      SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: which ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - run: pip install piper-tts==1.2.0
+      - run: curl -fsSL "https://funkli.ch/cdn/shop/t/31/assets/nx-geschichten-dienst.js?v=${{ github.run_id }}" -o "$RUNNER_TEMP/index.js"
+      - name: Hilfsskript
+        run: |
+          cat > hilf.js <<'JS'
+          const fs = require('fs');
+          const d = require(process.env.RUNNER_TEMP + '/index.js');
+          (async () => {
+            if (process.argv[2] === 'text') {
+              const r = await d.gql('{ metaobjectByHandle(handle: {type: "geschichte_vorlage", handle: "hoerprobe"}) { fields { key value } } }');
+              const t = r.metaobjectByHandle.fields.find((f) => f.key === 'text').value.replaceAll('{name}', 'Lina');
+              fs.writeFileSync('text.txt', t.replace(/\s*\n+\s*/g, ' ') + '\n');
+              console.log('Zeichen:', t.length);
+            } else {
+              for (const v of process.argv.slice(3)) {
+                const id = await d.uploadAudio(fs.readFileSync(v + '.mp3'), 'funkli-stimmprobe-' + v + '-' + Date.now() + '.mp3');
+                console.log(v, id);
+              }
+            }
+          })().catch((e) => { console.error(e.message); process.exit(1); });
+          JS
+          node hilf.js text
+      - name: Stimmen laden und vorlesen
+        run: |
+          base=https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE
+          for v in kerstin ramona; do
+            curl -fsSL "$base/$v/low/de_DE-$v-low.onnx" -o "$v.onnx"
+            curl -fsSL "$base/$v/low/de_DE-$v-low.onnx.json" -o "$v.onnx.json"
+            python -m piper --model "$v.onnx" --length_scale 1.2 --sentence_silence 0.5 --output_file "$v.wav" < text.txt
+            ffmpeg -loglevel error -y -i "$v.wav" -ac 1 -codec:a libmp3lame -b:a 64k "$v.mp3"
+            ls -la "$v.mp3"
+          done
+      - run: node hilf.js upload kerstin ramona
