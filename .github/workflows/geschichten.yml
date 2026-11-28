@@ -1,7 +1,7 @@
 name: Gutenachtgeschichten
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '7,37 * * * *'
     - cron: '20 4 * * 1'
   workflow_dispatch:
     inputs:
