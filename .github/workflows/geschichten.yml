@@ -1,42 +1,58 @@
 name: Gutenachtgeschichten
+run-name: ${{ github.event.inputs.befehl || 'dauer' }}
 on:
-  schedule:
-    - cron: '*/5 * * * *'
-    - cron: '22 4 * * 1'
   workflow_dispatch:
     inputs:
       befehl:
-        description: 'run, weekly, probe oder health'
+        description: 'dauer, run, weekly, probe oder health'
         default: 'health'
 permissions:
-  contents: write
+  contents: read
+  actions: write
 concurrency:
-  group: geschichten
+  group: ${{ github.event.inputs.befehl == 'dauer' && 'dauer' || format('einzel-{0}', github.run_id) }}
   cancel-in-progress: false
 jobs:
   lauf:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 350
+    env:
+      SHOP: tp4jsz-g1
+      SHOPIFY_CLIENT_ID: c49f76347838a46686e0163629bef2bc
+      SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      START_COUNT: ${{ vars.START_COUNT || '5' }}
+      QUELLE: https://funkli.ch/cdn/shop/t/31/assets/nx-geschichten-dienst.js
     steps:
-      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: which ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
-      - run: curl -fsSL "https://funkli.ch/cdn/shop/t/31/assets/nx-geschichten-dienst.js?v=${{ github.run_id }}" -o "$RUNNER_TEMP/index.js"
-      - run: node "$RUNNER_TEMP/index.js" ${{ github.event.inputs.befehl || (github.event.schedule == '22 4 * * 1' && 'weekly') || 'run' }}
-        env:
-          SHOP: tp4jsz-g1
-          SHOPIFY_CLIENT_ID: c49f76347838a46686e0163629bef2bc
-          SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          START_COUNT: ${{ vars.START_COUNT || '5' }}
-      - name: Lebenszeichen (haelt den Zeitplan aktiv)
-        if: github.event.schedule == '22 4 * * 1'
+      - run: curl -fsSL "$QUELLE?v=${{ github.run_id }}" -o "$RUNNER_TEMP/index.js"
+      - name: Einzelner Befehl
+        if: github.event.inputs.befehl != 'dauer'
+        run: node "$RUNNER_TEMP/index.js" ${{ github.event.inputs.befehl }}
+      - name: Dauerlauf (prueft alle 30 Sekunden auf neue Bestellungen)
+        if: github.event.inputs.befehl == 'dauer'
         run: |
-          date -u +%F > .lebenszeichen
-          git config user.name "funkli-dienst"
-          git config user.email "funkli-dienst@users.noreply.github.com"
-          git add .lebenszeichen
-          git commit -m "Lebenszeichen" || true
-          git push
+          ende=$(( $(date +%s) + 19800 ))
+          fehler=0
+          runde=0
+          while [ "$(date +%s)" -lt "$ende" ]; do
+            runde=$(( runde + 1 ))
+            if [ $(( runde % 10 )) -eq 0 ]; then
+              curl -fsSL "$QUELLE?v=$(date +%s)" -o "$RUNNER_TEMP/neu.js" && mv "$RUNNER_TEMP/neu.js" "$RUNNER_TEMP/index.js" || true
+            fi
+            if node "$RUNNER_TEMP/index.js" run > "$RUNNER_TEMP/aus.txt" 2>&1; then
+              if [ "$(tr -d ' \n' < "$RUNNER_TEMP/aus.txt")" != "[]" ]; then date -u +%T; cat "$RUNNER_TEMP/aus.txt"; fi
+            else
+              fehler=1; date -u +%T; cat "$RUNNER_TEMP/aus.txt"; sleep 120
+            fi
+            sleep 30
+          done
+          exit $fehler
+      - name: Naechsten Dauerlauf starten
+        if: always() && github.event.inputs.befehl == 'dauer'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run geschichten.yml -R "$GITHUB_REPOSITORY" -f befehl=dauer
