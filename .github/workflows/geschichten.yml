@@ -1,8 +1,8 @@
 name: Gutenachtgeschichten
 on:
   schedule:
-    - cron: '7,37 * * * *'
-    - cron: '20 4 * * 1'
+    - cron: '*/5 * * * *'
+    - cron: '22 4 * * 1'
   workflow_dispatch:
     inputs:
       befehl:
@@ -24,7 +24,7 @@ jobs:
           node-version: 22
       - run: which ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - run: curl -fsSL "https://funkli.ch/cdn/shop/t/31/assets/nx-geschichten-dienst.js?v=${{ github.run_id }}" -o "$RUNNER_TEMP/index.js"
-      - run: node "$RUNNER_TEMP/index.js" ${{ github.event.inputs.befehl || (github.event.schedule == '20 4 * * 1' && 'weekly') || 'run' }}
+      - run: node "$RUNNER_TEMP/index.js" ${{ github.event.inputs.befehl || (github.event.schedule == '22 4 * * 1' && 'weekly') || 'run' }}
         env:
           SHOP: tp4jsz-g1
           SHOPIFY_CLIENT_ID: c49f76347838a46686e0163629bef2bc
@@ -32,7 +32,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           START_COUNT: ${{ vars.START_COUNT || '5' }}
       - name: Lebenszeichen (haelt den Zeitplan aktiv)
-        if: github.event.schedule == '20 4 * * 1'
+        if: github.event.schedule == '22 4 * * 1'
         run: |
           date -u +%F > .lebenszeichen
           git config user.name "funkli-dienst"
