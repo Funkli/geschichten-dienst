@@ -1,0 +1,34 @@
+name: Waechter
+on:
+  schedule:
+    - cron: '17 * * * *'
+    - cron: '22 4 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Dauerlauf sicherstellen
+        run: |
+          n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow geschichten.yml --limit 30 --json status,displayTitle --jq '[.[] | select(.displayTitle=="dauer" and .status!="completed")] | length')
+          echo "Laufende Dauerlaeufe: $n"
+          if [ "$n" = "0" ]; then gh workflow run geschichten.yml -R "$GITHUB_REPOSITORY" -f befehl=dauer; fi
+      - name: Wochenlauf (neue Geschichten)
+        if: github.event.schedule == '22 4 * * 1'
+        run: gh workflow run geschichten.yml -R "$GITHUB_REPOSITORY" -f befehl=weekly
+      - uses: actions/checkout@v4
+        if: github.event.schedule == '22 4 * * 1'
+      - name: Lebenszeichen (haelt den Zeitplan aktiv)
+        if: github.event.schedule == '22 4 * * 1'
+        run: |
+          date -u +%F > .lebenszeichen
+          git config user.name "funkli-dienst"
+          git config user.email "funkli-dienst@users.noreply.github.com"
+          git add .lebenszeichen
+          git commit -m "Lebenszeichen" || true
+          git push
